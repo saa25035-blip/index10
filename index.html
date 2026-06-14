@@ -1,0 +1,815 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>はたなかあやとゲーム (スイカゲーム風)</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/matter-js/0.19.0/matter.min.js"></script>
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;700;900&family=M+PLUS+Rounded+1c:wght@700;900&display=swap" rel="stylesheet">
+    <style>
+        body {
+            margin: 0;
+            padding: 0;
+            background-color: #f4f1ea;
+            font-family: 'M PLUS Rounded 1c', 'Inter', sans-serif;
+            overflow: hidden;
+            touch-action: none;
+            display: flex;
+            flex-direction: column;
+            height: 100dvh; /* スマホのUIバーを考慮 */
+            width: 100vw;
+        }
+        #header-area {
+            display: flex;
+            justify-content: space-between;
+            padding: 0px 2px;
+            flex-shrink: 0;
+            z-index: 20;
+        }
+        #game-wrapper {
+            flex-grow: 1;
+            padding: 0;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            min-height: 0;
+        }
+        #game-container {
+            position: relative;
+            /* サイズはJSで本家のアスペクト比(3:4)に合わせて動的計算します */
+            box-shadow: 0 15px 35px rgba(0,0,0,0.15);
+            border-radius: 12px;
+            overflow: hidden;
+            background-color: #fffaf0;
+            border: 3px solid #d1ccc0;
+        }
+        canvas {
+            display: block;
+            width: 100%;
+            height: 100%;
+        }
+        #ui-layer {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            pointer-events: none;
+        }
+        .score-box, .next-fruit-box {
+            background: rgba(255, 255, 255, 0.95);
+            padding: 1px 6px;
+            border-radius: 8px;
+            font-weight: 900;
+            color: #2c3e50;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+            border: 2px solid #e1b12c;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            min-width: 70px;
+            pointer-events: auto;
+        }
+        .score-box {
+            font-size: 16px;
+        }
+        .score-label, .next-label {
+            font-size: 9px;
+            color: #84817a;
+            text-transform: uppercase;
+            letter-spacing: 1px;
+        }
+        .next-icon-container {
+            font-size: 20px;
+            height: 24px;
+            display: flex;
+            align-items: center;
+            justify-content: center;
+        }
+        #footer-area {
+            padding: 0 1px 1px 1px;
+            flex-shrink: 0;
+            z-index: 20;
+        }
+        .legend-container {
+            background: rgba(255, 255, 255, 0.9);
+            padding: 1px 2px; 
+            border-radius: 8px;
+            display: flex;
+            flex-wrap: wrap;
+            justify-content: center;
+            gap: 1px; 
+            width: 100%;
+            max-width: 600px;
+            margin: 0 auto;
+            box-shadow: 0 2px 6px rgba(0,0,0,0.1);
+        }
+        .legend-item {
+            background: white;
+            padding: 0px 3px;
+            border-radius: 3px;
+            font-size: 9px;
+            font-weight: 900;
+            box-shadow: 0 1px 2px rgba(0,0,0,0.08);
+            display: flex;
+            align-items: center;
+            gap: 1px;
+            border: 1px solid #e1e8ed;
+        }
+        #game-over {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(44, 62, 80, 0.85);
+            backdrop-filter: blur(4px);
+            display: none;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            pointer-events: auto;
+            z-index: 30;
+        }
+        #game-over h1 {
+            font-size: 40px;
+            font-weight: 900;
+            margin-bottom: 10px;
+            text-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            color: #f5cd79;
+        }
+        #game-over .final-score {
+            font-size: 28px;
+            margin-bottom: 25px;
+            font-weight: 700;
+        }
+        /* スタート画面 */
+        #start-screen {
+            position: absolute;
+            top: 0;
+            left: 0;
+            width: 100%;
+            height: 100%;
+            background: rgba(44, 62, 80, 0.85);
+            backdrop-filter: blur(4px);
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: white;
+            pointer-events: auto;
+            z-index: 40;
+        }
+        #start-screen h1 {
+            font-size: 38px;
+            font-weight: 900;
+            margin-bottom: 10px;
+            text-shadow: 0 4px 8px rgba(0,0,0,0.3);
+            color: #f5cd79;
+            text-align: center;
+            line-height: 1.2;
+        }
+        #start-btn {
+            background: #00b894;
+            color: white;
+            border: none;
+            padding: 15px 35px;
+            font-size: 22px;
+            border-radius: 30px;
+            cursor: pointer;
+            font-weight: 900;
+            box-shadow: 0 6px 12px rgba(0, 184, 148, 0.4);
+            transition: all 0.2s ease;
+            border: 2px solid #fff;
+            margin-top: 20px;
+        }
+        #start-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 16px rgba(0, 184, 148, 0.5);
+        }
+        #start-btn:active {
+            transform: translateY(1px);
+        }
+        #restart-btn {
+            background: #ff7675;
+            color: white;
+            border: none;
+            padding: 12px 28px;
+            font-size: 18px;
+            border-radius: 25px;
+            cursor: pointer;
+            font-weight: 900;
+            box-shadow: 0 6px 12px rgba(255, 118, 117, 0.4);
+            transition: all 0.2s ease;
+            border: 2px solid #fff;
+        }
+        #restart-btn:hover {
+            transform: translateY(-2px);
+            box-shadow: 0 8px 16px rgba(255, 118, 117, 0.5);
+        }
+        #restart-btn:active {
+            transform: translateY(1px);
+        }
+    </style>
+</head>
+<body>
+
+    <!-- 背景のウォーターマーク風タイトル -->
+    <div class="absolute top-1/2 left-1/2 -translate-x-1/2 -translate-y-1/2 text-center pointer-events-none z-0 opacity-10 w-full flex flex-col items-center">
+        <h1 class="text-4xl md:text-6xl font-extrabold text-[#2c3e50] tracking-wide">はたなかあやと</h1>
+    </div>
+
+    <!-- UI Header -->
+    <div id="header-area">
+        <div class="score-box">
+            <span class="score-label">Score</span>
+            <span id="score-val">0</span>
+        </div>
+        <div class="next-fruit-box">
+            <span class="next-label">NEXT</span>
+            <div class="next-icon-container" id="next-val">は</div>
+        </div>
+    </div>
+
+    <!-- ゲーム本体枠 -->
+    <div id="game-wrapper">
+        <div id="game-container">
+            <canvas id="world"></canvas>
+            <div id="ui-layer">
+                <!-- ゲームオーバー画面 -->
+                <div id="game-over">
+                    <h1>GAME OVER</h1>
+                    <div class="final-score">Score: <span id="final-score-val">0</span></div>
+                    <button id="restart-btn">もう一度プレイ</button>
+                </div>
+                
+                <!-- スタート画面 -->
+                <div id="start-screen">
+                    <h1>はたなかあやと<br>ゲーム</h1>
+                    <p style="font-weight: 700; margin-bottom: 10px; font-size: 16px;">くっつけて大きくしよう！</p>
+                    <button id="start-btn">スタート</button>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <!-- 進化系統図 -->
+    <div id="footer-area">
+        <div class="legend-container">
+            <div class="legend-item" style="border-left: 4px solid #ff5e5e">は</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #ff8243">た</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #ffb347">な</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #ffd000">か</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #a8e6cf">あ</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #b19ffb">や</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #ffb7b2">と</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #ff8b94">はたなか</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #ffd3b6">あやと</div>
+            <span>➔</span>
+            <div class="legend-item" style="border-left: 4px solid #95e1d3">はたなかあやと</div>
+        </div>
+    </div>
+
+    <script>
+        let audioCtx = null;
+        function initAudio() {
+            if (!audioCtx) {
+                audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+            }
+        }
+
+        // ポコッという落下・バウンド音
+        function playPopSound(freq) {
+            initAudio();
+            if (!audioCtx) return;
+            const osc = audioCtx.createOscillator();
+            const gain = audioCtx.createGain();
+            
+            osc.connect(gain);
+            gain.connect(audioCtx.destination);
+            
+            osc.type = 'sine';
+            osc.frequency.setValueAtTime(freq, audioCtx.currentTime);
+            osc.frequency.exponentialRampToValueAtTime(freq * 1.4, audioCtx.currentTime + 0.12);
+            
+            gain.gain.setValueAtTime(0.12, audioCtx.currentTime);
+            gain.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.15);
+            
+            osc.start();
+            osc.stop(audioCtx.currentTime + 0.15);
+        }
+
+        // ピコーンという進化合成音
+        function playMergeSound(freq) {
+            initAudio();
+            if (!audioCtx) return;
+            
+            const now = audioCtx.currentTime;
+            
+            const osc1 = audioCtx.createOscillator();
+            const gain1 = audioCtx.createGain();
+            osc1.connect(gain1);
+            gain1.connect(audioCtx.destination);
+            osc1.type = 'triangle';
+            osc1.frequency.setValueAtTime(freq, now);
+            gain1.gain.setValueAtTime(0.15, now);
+            gain1.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+            osc1.start();
+            osc1.stop(now + 0.2);
+
+            setTimeout(() => {
+                if (!audioCtx) return;
+                const osc2 = audioCtx.createOscillator();
+                const gain2 = audioCtx.createGain();
+                osc2.connect(gain2);
+                gain2.connect(audioCtx.destination);
+                osc2.type = 'sine';
+                osc2.frequency.setValueAtTime(freq * 1.25, audioCtx.currentTime);
+                gain2.gain.setValueAtTime(0.15, audioCtx.currentTime);
+                gain2.gain.exponentialRampToValueAtTime(0.01, audioCtx.currentTime + 0.25);
+                osc2.start();
+                osc2.stop(audioCtx.currentTime + 0.25);
+            }, 80);
+        }
+
+        let WIDTH, HEIGHT, minScreenSize, baseRadius;
+
+        function calculateSizes() {
+            const wrapperElement = document.getElementById('game-wrapper');
+            const gameContainerElement = document.getElementById('game-container');
+            
+            // #game-wrapper の実際の表示領域を取得
+            const style = window.getComputedStyle(wrapperElement);
+            const paddingLeft = parseFloat(style.paddingLeft);
+            const paddingRight = parseFloat(style.paddingRight);
+            const paddingTop = parseFloat(style.paddingTop);
+            const paddingBottom = parseFloat(style.paddingBottom);
+            
+            const availableWidth = wrapperElement.clientWidth - paddingLeft - paddingRight;
+            const availableHeight = wrapperElement.clientHeight - paddingTop - paddingBottom;
+
+            // 少しだけ横幅の比率を上げて、画面内の面積を最大化する（横:縦 = 3.6:5 ＝ 0.72）
+            const targetRatio = 3.6 / 5;
+            
+            let boxWidth, boxHeight;
+            
+            if (availableWidth / availableHeight > targetRatio) {
+                // 横幅に余裕がある（縦が短い）場合は高さを基準にする
+                boxHeight = availableHeight;
+                boxWidth = boxHeight * targetRatio;
+            } else {
+                // 縦幅に余裕がある（横が短いスマホなど）場合は幅を基準にする
+                boxWidth = availableWidth;
+                boxHeight = boxWidth / targetRatio;
+            }
+
+            const MAX_WIDTH = 1000;
+            if (boxWidth > MAX_WIDTH) {
+                boxWidth = MAX_WIDTH;
+                boxHeight = boxWidth / targetRatio;
+            }
+
+            // 計算したサイズをコンテナに適用
+            gameContainerElement.style.width = `${boxWidth}px`;
+            gameContainerElement.style.height = `${boxHeight}px`;
+
+            WIDTH = boxWidth;
+            HEIGHT = boxHeight;
+
+            // 縦方向に深くなった枠に合わせて基準半径を再調整
+            baseRadius = Math.max(12, WIDTH * 0.052); 
+        }
+        
+        calculateSizes();
+
+        let FRUITS = [];
+        
+        function initFruitsData() {
+            FRUITS = [
+                { text: "は", face: "🍒 ˶• ᵕ •˶", radius: baseRadius, color: "#ff5e5e", score: 1, freq: 261.63 },
+                { text: "た", face: "🍓 ◠‿◠", radius: baseRadius * 1.35, color: "#ff8243", score: 3, freq: 293.66 },
+                { text: "な", face: "🍊 ◠‿<", radius: baseRadius * 1.75, color: "#ffb347", score: 6, freq: 329.63 },
+                { text: "か", face: "🍋 ✧‿✧", radius: baseRadius * 2.15, color: "#ffd000", score: 10, freq: 349.23 },
+                { text: "あ", face: "🍏 •‿•", radius: baseRadius * 2.55, color: "#a8e6cf", score: 15, freq: 392.00 },
+                { text: "や", face: "🍇 🌟‿🌟", radius: baseRadius * 3.0, color: "#b19ffb", score: 21, freq: 440.00 },
+                { text: "と", face: "🍑 😎", radius: baseRadius * 3.5, color: "#ffb7b2", score: 28, freq: 493.88 },
+                { text: "はたなか", face: "💖 ≧◡≦", radius: baseRadius * 4.1, color: "#ff8b94", score: 36, freq: 523.25 },
+                { text: "あやと", face: "👼 ✨", radius: baseRadius * 4.8, color: "#ffd3b6", score: 45, freq: 587.33 },
+                { text: "はたなかあやと", face: "👑 🤩", radius: baseRadius * 5.6, color: "#95e1d3", score: 55, freq: 659.25 }
+            ];
+        }
+        
+        initFruitsData();
+
+        const Engine = Matter.Engine,
+              Render = Matter.Render,
+              Runner = Matter.Runner,
+              Bodies = Matter.Bodies,
+              Composite = Matter.Composite,
+              Events = Matter.Events,
+              Vector = Matter.Vector;
+
+        let engine;
+        let render;
+        let runner;
+
+        let score = 0;
+        let currentFruitLevel = 0;
+        let nextFruitLevel = 0;
+        let currentDropX = window.innerWidth / 2;
+        let isGameOver = false;
+        let canDrop = true;
+
+        const scoreEl = document.getElementById('score-val');
+        const nextEl = document.getElementById('next-val');
+        const gameOverEl = document.getElementById('game-over');
+        const finalScoreEl = document.getElementById('final-score-val');
+        const restartBtn = document.getElementById('restart-btn');
+        const startScreenEl = document.getElementById('start-screen');
+        const startBtn = document.getElementById('start-btn');
+        const canvas = document.getElementById('world');
+
+        let gameStarted = false;
+        const fruitCaches = [];
+        
+        function initCaches() {
+            fruitCaches.length = 0;
+            
+            for (let i = 0; i < FRUITS.length; i++) {
+                const fruit = FRUITS[i];
+                const r = Math.max(1, fruit.radius);
+                const padding = 6;
+                const size = (r + padding) * 2;
+                
+                const offCanvas = document.createElement('canvas');
+                offCanvas.width = size;
+                offCanvas.height = size;
+                const ctx = offCanvas.getContext('2d');
+                
+                const cx = r + padding;
+                const cy = r + padding;
+
+                const innerRadius = Math.max(0, r * 0.1);
+                const gradient = ctx.createRadialGradient(cx - r*0.2, cy - r*0.2, innerRadius, cx, cy, Math.max(0.1, r));
+                gradient.addColorStop(0, '#ffffff');
+                gradient.addColorStop(0.2, fruit.color);
+                gradient.addColorStop(1, darkenColor(fruit.color, 25));
+                
+                ctx.beginPath();
+                ctx.arc(cx, cy, r, 0, 2 * Math.PI);
+                ctx.fillStyle = gradient;
+                ctx.fill();
+
+                ctx.lineWidth = Math.max(2.5, r * 0.08);
+                ctx.strokeStyle = '#ffffff';
+                ctx.stroke();
+
+                ctx.beginPath();
+                ctx.arc(cx, cy, r - (r * 0.05), 0, 2 * Math.PI);
+                ctx.strokeStyle = 'rgba(0,0,0,0.08)';
+                ctx.lineWidth = Math.max(1, r * 0.04);
+                ctx.stroke();
+
+                const faceSize = r * 0.40;
+                ctx.font = `bold ${faceSize}px 'Arial', sans-serif`;
+                ctx.textAlign = "center";
+                ctx.textBaseline = "middle";
+                ctx.fillStyle = '#111827';
+                ctx.fillText(fruit.face, cx, cy - r * 0.16);
+
+                let textFontSize = r * 0.50;
+                if (fruit.text.length > 5) {
+                    textFontSize = r * 0.26;
+                } else if (fruit.text.length > 3) {
+                    textFontSize = r * 0.35;
+                }
+                
+                ctx.font = `900 ${textFontSize}px 'M PLUS Rounded 1c', sans-serif`;
+                ctx.strokeStyle = '#000000';
+                ctx.lineWidth = Math.max(4.5, r * 0.15);
+                ctx.lineJoin = "round";
+                ctx.strokeText(fruit.text, cx, cy + r * 0.38);
+
+                ctx.fillStyle = '#ffffff';
+                ctx.fillText(fruit.text, cx, cy + r * 0.38);
+
+                fruitCaches.push({
+                    canvas: offCanvas,
+                    offset: cx
+                });
+            }
+        }
+
+        // 暗い色を作るための安全なカラー変更関数
+        function darkenColor(hex, percent) {
+            if(!hex || !hex.match(/^#([0-9a-f]{6})$/i)) return '#000000';
+            
+            let num = parseInt(hex.replace("#",""), 16),
+                amt = Math.round(2.55 * percent),
+                R = (num >> 16) - amt,
+                G = (num >> 8 & 0x00FF) - amt,
+                B = (num & 0x0000FF) - amt;
+            
+            R = Math.max(0, Math.min(255, R));
+            G = Math.max(0, Math.min(255, G));
+            B = Math.max(0, Math.min(255, B));
+            
+            return "#" + ((1 << 24) + (R << 16) + (G << 8) + B).toString(16).slice(1);
+        }
+
+        function initGame() {
+            calculateSizes();
+            initFruitsData();
+            
+            canvas.width = WIDTH;
+            canvas.height = HEIGHT;
+            currentDropX = WIDTH / 2;
+
+            initCaches();
+
+            // フルーツが空中でスリープして固まるバグを防ぐため、enableSleepingをfalseに設定
+            engine = Engine.create({ enableSleeping: false });
+            engine.gravity.y = 1.3;
+
+            render = Render.create({
+                canvas: canvas,
+                engine: engine,
+                options: {
+                    width: WIDTH,
+                    height: HEIGHT,
+                    wireframes: false,
+                    background: 'transparent'
+                }
+            });
+
+            const wallOptions = { 
+                isStatic: true, 
+                render: { fillStyle: '#d1ccc0' },
+                friction: 0.1
+            };
+            const groundOptions = { 
+                isStatic: true, 
+                render: { fillStyle: '#c0b9ac' },
+                friction: 0.3 
+            };
+
+            const wallThickness = 16;
+            const leftWall = Bodies.rectangle(wallThickness/2, HEIGHT/2, wallThickness, HEIGHT, wallOptions);
+            const rightWall = Bodies.rectangle(WIDTH - wallThickness/2, HEIGHT/2, wallThickness, HEIGHT, wallOptions);
+            const ground = Bodies.rectangle(WIDTH/2, HEIGHT + wallThickness/2, WIDTH, wallThickness * 2, groundOptions);
+            
+            const lineY = Math.max(60, HEIGHT * 0.08);
+            const overLine = Bodies.rectangle(WIDTH/2, lineY, WIDTH, 3, { 
+                isStatic: true, 
+                isSensor: true,
+                render: { fillStyle: 'rgba(255, 76, 76, 0.25)' },
+                label: 'GameOverLine'
+            });
+
+            Composite.add(engine.world, [leftWall, rightWall, ground, overLine]);
+
+            Events.on(render, 'afterRender', function() {
+                const context = render.context;
+                
+                if (!isGameOver && canDrop) {
+                    const previewLevel = currentFruitLevel;
+                    const cache = fruitCaches[previewLevel];
+                    const radius = FRUITS[previewLevel].radius;
+                    
+                    // 落下ガイドライン
+                    context.beginPath();
+                    context.setLineDash([6, 6]);
+                    context.moveTo(currentDropX, lineY);
+                    context.lineTo(currentDropX, HEIGHT);
+                    context.strokeStyle = "rgba(44, 62, 80, 0.15)";
+                    context.lineWidth = 2;
+                    context.stroke();
+                    context.setLineDash([]);
+
+                    // スタンバイ中のキャラクター
+                    const startY = lineY - radius - 5;
+                    context.save();
+                    context.globalAlpha = 0.65;
+                    context.drawImage(cache.canvas, currentDropX - cache.offset, startY - cache.offset);
+                    context.restore();
+                }
+
+                // 物理エンジン管理下のキャラクター描画
+                const bodies = Composite.allBodies(engine.world);
+                for (let i = 0; i < bodies.length; i++) {
+                    const body = bodies[i];
+                    if (body.label === 'Fruit') {
+                        const level = body.fruitLevel;
+                        const cache = fruitCaches[level];
+                        context.save();
+                        context.translate(body.position.x, body.position.y);
+                        context.rotate(body.angle);
+                        context.drawImage(cache.canvas, -cache.offset, -cache.offset);
+                        context.restore();
+                    }
+                }
+            });
+
+            // 合体判定
+            Events.on(engine, 'collisionStart', function(event) {
+                const pairs = event.pairs;
+
+                for (let i = 0; i < pairs.length; i++) {
+                    const bodyA = pairs[i].bodyA;
+                    const bodyB = pairs[i].bodyB;
+
+                    if (bodyA.label === 'Fruit' && bodyB.label === 'Fruit') {
+                        if (bodyA.fruitLevel === bodyB.fruitLevel && bodyA.fruitLevel < FRUITS.length - 1) {
+                            
+                            if (bodyA.isMerging || bodyB.isMerging) continue;
+                            
+                            bodyA.isMerging = true;
+                            bodyB.isMerging = true;
+
+                            const newLevel = bodyA.fruitLevel + 1;
+                            const newFruitDef = FRUITS[newLevel];
+                            
+                            const midX = (bodyA.position.x + bodyB.position.x) / 2;
+                            const midY = (bodyA.position.y + bodyB.position.y) / 2;
+
+                            score += newFruitDef.score;
+                            updateUI();
+                            playMergeSound(newFruitDef.freq);
+
+                            setTimeout(() => {
+                                Composite.remove(engine.world, [bodyA, bodyB]);
+                                createFruit(midX, midY, newLevel);
+                            }, 12);
+                        }
+                    }
+                }
+            });
+
+            // ゲームオーバー判定
+            Events.on(engine, 'beforeUpdate', function() {
+                if (isGameOver) return;
+
+                const bodies = Composite.allBodies(engine.world);
+                const limitY = Math.max(60, HEIGHT * 0.08);
+
+                let isOverLimit = false;
+
+                for (let i = 0; i < bodies.length; i++) {
+                    const body = bodies[i];
+                    if (body.label === 'Fruit') {
+                        if (body.position.y - body.circleRadius < limitY && body.velocity.y < 0.2 && body.velocity.y > -0.2) {
+                            isOverLimit = true;
+                            break;
+                        }
+                    }
+                }
+
+                if (isOverLimit) {
+                    if (!window.gameOverTimer) {
+                        window.gameOverTimer = setTimeout(() => {
+                            if (!isGameOver) triggerGameOver();
+                        }, 2000);
+                    }
+                } else {
+                    if (window.gameOverTimer) {
+                        clearTimeout(window.gameOverTimer);
+                        window.gameOverTimer = null;
+                    }
+                }
+            });
+
+            Render.run(render);
+            runner = Runner.create();
+            Runner.run(runner, engine);
+
+            currentFruitLevel = Math.floor(Math.random() * 4);
+            nextFruitLevel = Math.floor(Math.random() * 4);
+            updateUI();
+        }
+
+        function createFruit(x, y, level) {
+            const fruitDef = FRUITS[level];
+            const fruit = Bodies.circle(x, y, fruitDef.radius, {
+                label: 'Fruit',
+                restitution: 0.18,
+                friction: 0.04,
+                density: 0.001 * (level + 1),
+                render: {
+                    visible: false
+                }
+            });
+            fruit.fruitLevel = level;
+            Composite.add(engine.world, fruit);
+            return fruit;
+        }
+
+        function updateUI() {
+            scoreEl.innerText = score;
+            const nextFruit = FRUITS[nextFruitLevel];
+            nextEl.innerText = `${nextFruit.text}`;
+            
+            const nextBox = document.querySelector('.next-fruit-box');
+            if (nextBox) {
+                nextBox.style.borderLeft = `10px solid ${nextFruit.color}`;
+            }
+        }
+
+        function dropFruit() {
+            if (!gameStarted || isGameOver || !canDrop || !engine) return;
+
+            const radius = FRUITS[currentFruitLevel].radius;
+            let safeX = currentDropX;
+            const wallThickness = 16;
+            if (safeX < wallThickness + radius) safeX = wallThickness + radius;
+            if (safeX > WIDTH - wallThickness - radius) safeX = WIDTH - wallThickness - radius;
+
+            const lineY = Math.max(60, HEIGHT * 0.08);
+            const startY = lineY - radius - 5;
+            
+            createFruit(safeX, startY, currentFruitLevel);
+            playPopSound(FRUITS[currentFruitLevel].freq);
+
+            canDrop = false;
+            
+            setTimeout(() => {
+                currentFruitLevel = nextFruitLevel;
+                nextFruitLevel = Math.floor(Math.random() * 4);
+                updateUI();
+                canDrop = true;
+            }, 650);
+        }
+
+        function triggerGameOver() {
+            isGameOver = true;
+            finalScoreEl.innerText = score;
+            gameOverEl.style.display = 'flex';
+        }
+
+        function updateDropX(e) {
+            if (!gameStarted || isGameOver || !engine) return;
+            
+            const rect = canvas.getBoundingClientRect();
+            let clientX;
+            if(e.touches && e.touches.length > 0){
+                clientX = e.touches[0].clientX;
+            } else {
+                clientX = e.clientX;
+            }
+            
+            const scaleX = canvas.width / rect.width;
+            currentDropX = (clientX - rect.left) * scaleX;
+            
+            const radius = FRUITS[currentFruitLevel].radius;
+            const wallThickness = 16;
+            if (currentDropX < wallThickness + radius) currentDropX = wallThickness + radius;
+            if (currentDropX > WIDTH - wallThickness - radius) currentDropX = WIDTH - wallThickness - radius;
+        }
+
+        canvas.addEventListener('mousemove', updateDropX);
+        
+        canvas.addEventListener('touchstart', function(e){
+            e.preventDefault();
+            updateDropX(e);
+        }, {passive: false});
+
+        canvas.addEventListener('touchmove', function(e){
+            e.preventDefault();
+            updateDropX(e);
+        }, {passive: false});
+
+        canvas.addEventListener('mousedown', dropFruit);
+        canvas.addEventListener('touchend', function(e){
+            e.preventDefault();
+            dropFruit();
+        }, {passive: false});
+
+        restartBtn.addEventListener('click', () => {
+            Render.stop(render);
+            Runner.stop(runner);
+            if(engine) {
+                Matter.World.clear(engine.world);
+                Engine.clear(engine);
+            }
+            location.reload(); 
+        });
+
+        startBtn.addEventListener('click', () => {
+            initAudio();
+            startScreenEl.style.display = 'none';
+            gameStarted = true;
+            initGame();
+        });
+
+    </script>
+</body>
+</html>
